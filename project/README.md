@@ -18,14 +18,13 @@ Install dependencies:
 
 ## Run
 
-    chmod +x run_demo.sh
-    ./run_demo.sh
+    
+    ./malbolge_vm
 
 ## Architecture
 
 - `src/malbolge_vm.c`: educational virtual machine.
 - `secret.mb`: numeric instruction and data cells.
-- `run_demo.sh`: compilation, static inspection and execution.
 
 ## Secret message
 
