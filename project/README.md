@@ -1,35 +1,66 @@
-# Static-Leak Shield
+# G28 Security - Self-Modifying Brainfuck
 
-An educational C and Bash project demonstrating static
-inspection, ternary operations, memory mutation and runtime
-output reconstruction.
+## Project objective
+
+This project demonstrates self-modifying code through an
+educational Brainfuck-derived virtual machine.
+
+The interpreter is implemented in C. Bash automates compilation,
+execution, experiments and SHA-256 comparisons.
 
 ## Requirements
 
-- WSL2 / Ubuntu
+- Linux or WSL Ubuntu
 - GCC
 - Bash
-- GNU strings
+- sha256sum
 
-Install dependencies:
+Install GCC:
 
     sudo apt update
-    sudo apt install build-essential binutils
+    sudo apt install build-essential
 
-## Run
+## Run the complete demonstration
 
-    
-    ./malbolge_vm
+    ./run_demo.sh
 
-## Architecture
+Individual demonstrations:
 
-- `src/malbolge_vm.c`: educational virtual machine.
-- `secret.mb`: numeric instruction and data cells.
+    ./run_demo.sh hello
+    ./run_demo.sh modify
+    ./run_demo.sh trace
 
-## Secret message
+## Structure
 
-The VM reconstructs a quote attributed to Alan Turing:
+- src/smbf_viz.c: virtual machine and interpreter.
+- programs/: example programs.
+- build/: compiled executable.
+- results/: generated snapshots and reports.
+- run_demo.sh: demonstration automation.
 
-"We can only see a short distance ahead, but we can see plenty there that needs to be done."
+## Memory model
 
-The message is encoded as numerical instructions in `secret.mb`.
+The source code is loaded into negative logical memory positions.
+The data pointer begins at position zero.
+
+Both code and data use the same byte-addressable memory tape.
+A data operation can therefore modify a byte containing a
+future instruction.
+
+## Security concepts
+
+- Self-modifying code.
+- Shared code/data memory.
+- Fetch/decode/execute cycle.
+- Runtime tracing.
+- Static versus dynamic analysis.
+- SHA-256 integrity comparison.
+
+## Important limitation
+
+This is an educational SMBF-style interpreter. It is not a
+claim of compatibility with every historical SMBF dialect.
+
+SHA-256 is a hash function, not encryption. A hash does not
+prevent modification. Integrity checking requires comparison
+against a trusted reference digest.
