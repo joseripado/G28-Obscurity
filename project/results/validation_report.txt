@@ -1,12 +1,5 @@
-G28 SECURITY - VALIDATION REPORT
+G28 OBSCURITY - LIVE DEMO VALIDATION
 
-Compilation: PASS
-Hello World: PASS
-Self-modification: PASS
-SHA-256 comparison: PASS
-
-Original SHA-256:
-ecd84d62bf02b5dd283b4f5dcb66df86c0aa00f7a5cc1e3b2988d69e3b743a7b
-
-Modified SHA-256:
-687e984bb8815c31f2fd81801ba939f7a842395207178a700a25ace7d6443efb
+This file intentionally stores no test status or SHA-256 digest values.
+Use ./run_demo.sh test to run fresh checks. The complete demo computes hashes
+from the initial and final runtime code-memory snapshots each time it runs.

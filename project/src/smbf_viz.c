@@ -5,6 +5,8 @@
 #include <string.h>
 #include <stdbool.h>
 #include <time.h>
+#include <errno.h>
+#include <limits.h>
 
 #define TAPE_SIZE 65536
 #define ORIGIN (TAPE_SIZE / 2)
@@ -19,6 +21,7 @@ typedef struct {
     unsigned long max_steps;
     unsigned int delay_ms;
     bool trace;
+    const char *original_snapshot;
     const char *snapshot;
 } VM;
 
@@ -93,51 +96,75 @@ static void show_trace(VM *vm) {
     unsigned char instruction = read_memory(vm, vm->pc);
     unsigned char data = read_memory(vm, vm->ptr);
 
-    printf("\n--------------------------------------\n");
-    printf("STEP: %lu\n", vm->steps);
-    printf("PC:   %ld\n", vm->pc);
-    printf("PTR:  %ld\n", vm->ptr);
-    printf("INSTRUCTION: '%c' (0x%02X)\n",
-           instruction, instruction);
-    printf("DATA: 0x%02X (%u)\n", data, data);
+    printf("\nSTEP %lu | PC=%ld | PTR=%ld\n",
+           vm->steps, vm->pc, vm->ptr);
+    if (instruction >= 0x20 && instruction <= 0x7E) {
+        printf("INSTRUCTION: 0x%02X ('%c')\n",
+               instruction, instruction);
+    } else {
+        printf("INSTRUCTION: 0x%02X (non-printable)\n", instruction);
+    }
+    printf("DATA AT PTR: 0x%02X (%u)\n", data, data);
 
     if (vm->ptr >= vm->code_start &&
         vm->ptr <= vm->code_end) {
-        printf("NOTICE: PTR IS INSIDE CODE MEMORY.\n");
+        printf("NOTICE: PTR addresses code memory.\n");
     }
 
-    printf("CODE: ");
+    printf("CODE MEMORY:");
 
     for (long i = vm->code_start; i <= vm->code_end; i++) {
         unsigned char value = read_memory(vm, i);
 
-        if (i == vm->pc)
-            printf("[PC:%02X] ", value);
-        else if (i == vm->ptr)
-            printf("[PTR:%02X] ", value);
-        else
-            printf("%02X ", value);
+        printf(" %ld:%02X", i, value);
+        if (i == vm->pc) printf("[PC]");
+        if (i == vm->ptr) printf("[PTR]");
     }
 
     printf("\n");
     pause_ms(vm->delay_ms);
 }
 
-static void save_snapshot(VM *vm) {
-    if (vm->snapshot == NULL) return;
+static void save_snapshot(VM *vm, const char *path) {
+    if (path == NULL) return;
 
-    FILE *file = fopen(vm->snapshot, "wb");
-
+    FILE *file = fopen(path, "wb");
     if (file == NULL) {
         perror("Cannot create snapshot");
         exit(EXIT_FAILURE);
     }
 
-    for (long i = vm->code_start; i <= vm->code_end; i++) {
-        fputc(read_memory(vm, i), file);
+    size_t length = (size_t)(vm->code_end - vm->code_start + 1);
+    size_t index = (size_t)index_of(vm->code_start);
+
+    if (fwrite(&vm->tape[index], 1, length, file) != length) {
+        perror("Cannot write snapshot");
+        (void)fclose(file);
+        exit(EXIT_FAILURE);
     }
 
-    fclose(file);
+    if (fclose(file) != 0) {
+        perror("Cannot close snapshot");
+        exit(EXIT_FAILURE);
+    }
+}
+
+static unsigned long parse_unsigned(const char *text, const char *option) {
+    char *end = NULL;
+
+    if (text[0] == '\0' || text[0] == '-') {
+        fprintf(stderr, "Error: Invalid value for %s.\n", option);
+        exit(EXIT_FAILURE);
+    }
+
+    errno = 0;
+    unsigned long value = strtoul(text, &end, 10);
+    if (errno == ERANGE || end == text || *end != '\0') {
+        fprintf(stderr, "Error: Invalid value for %s.\n", option);
+        exit(EXIT_FAILURE);
+    }
+
+    return value;
 }
 
 static void load_program(VM *vm, const char *filename) {
@@ -152,6 +179,15 @@ static void load_program(VM *vm, const char *filename) {
         fail("Cannot seek program.");
 
     long length = ftell(file);
+
+    while (length > 0) {
+        if (fseek(file, length - 1, SEEK_SET) != 0)
+            fail("Cannot seek program.");
+
+        int value = fgetc(file);
+        if (value != '\n' && value != '\r') break;
+        length--;
+    }
 
     if (length <= 0 || length >= ORIGIN)
         fail("Invalid program size.");
@@ -242,7 +278,7 @@ static void execute(VM *vm) {
         vm->pc++;
     }
 
-    save_snapshot(vm);
+    save_snapshot(vm, vm->snapshot);
 
     if (vm->trace) {
         printf("\nEXECUTION FINISHED\n");
@@ -265,11 +301,20 @@ int main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--trace") == 0) {
             vm.trace = true;
-        } else if (strcmp(argv[i], "--delay") == 0 && i + 1 < argc) {
-            vm.delay_ms = (unsigned int)strtoul(argv[++i], NULL, 10);
-        } else if (strcmp(argv[i], "--max-steps") == 0 && i + 1 < argc) {
-            vm.max_steps = strtoul(argv[++i], NULL, 10);
-        } else if (strcmp(argv[i], "--snapshot") == 0 && i + 1 < argc) {
+        } else if (strcmp(argv[i], "--delay") == 0) {
+            if (i + 1 >= argc) fail("Missing value for --delay.");
+            unsigned long delay = parse_unsigned(argv[++i], "--delay");
+            if (delay > UINT_MAX) fail("Value for --delay is too large.");
+            vm.delay_ms = (unsigned int)delay;
+        } else if (strcmp(argv[i], "--max-steps") == 0) {
+            if (i + 1 >= argc) fail("Missing value for --max-steps.");
+            vm.max_steps = parse_unsigned(argv[++i], "--max-steps");
+        } else if (strcmp(argv[i], "--original-snapshot") == 0) {
+            if (i + 1 >= argc)
+                fail("Missing value for --original-snapshot.");
+            vm.original_snapshot = argv[++i];
+        } else if (strcmp(argv[i], "--snapshot") == 0) {
+            if (i + 1 >= argc) fail("Missing value for --snapshot.");
             vm.snapshot = argv[++i];
         } else if (argv[i][0] == '-') {
             fail("Unknown option.");
@@ -283,11 +328,13 @@ int main(int argc, char **argv) {
     if (program == NULL) {
         fprintf(stderr,
             "Usage: smbf_viz [--trace] [--delay MS] "
+            "[--max-steps COUNT] [--original-snapshot FILE] "
             "[--snapshot FILE] program.smbf\n");
         return EXIT_FAILURE;
     }
 
     load_program(&vm, program);
+    save_snapshot(&vm, vm.original_snapshot);
     execute(&vm);
 
     return EXIT_SUCCESS;
