@@ -1,0 +1,6 @@
+# Compiled binaries
+/project/build/smbf_viz
+
+# Temporary files
+*.tmp
+*.log

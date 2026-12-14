@@ -1,0 +1,22 @@
+
+STEP 0 | PC=-3 | PTR=0
+INSTRUCTION: 0x3C ('<')
+DATA AT PTR: 0x00 (0)
+CODE MEMORY: -3:3C[PC] -2:2B -1:2E
+
+STEP 1 | PC=-2 | PTR=-1
+INSTRUCTION: 0x2B ('+')
+DATA AT PTR: 0x2E (46)
+NOTICE: PTR addresses code memory.
+CODE MEMORY: -3:3C -2:2B[PC] -1:2E[PTR]
+
+STEP 2 | PC=-1 | PTR=-1
+INSTRUCTION: 0x2F ('/')
+DATA AT PTR: 0x2F (47)
+NOTICE: PTR addresses code memory.
+CODE MEMORY: -3:3C -2:2B -1:2F[PC][PTR]
+
+EXECUTION FINISHED
+Steps: 3
+Final PC: 0
+Final PTR: -1

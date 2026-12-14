@@ -1,148 +1,139 @@
-# G28 Obscurity — Live Demo Guide
+# G28 Obscurity — Password Self-Modification Demo
 
-This educational Brainfuck-derived virtual machine demonstrates how runtime
-changes to shared code/data memory can be observed and checked. The interpreter
-is implemented in C; `run_demo.sh` compiles it and runs the experiments.
+This educational demonstration contrasts ordinary Brainfuck execution with a
+Brainfuck-derived C virtual machine that stores code and data in one memory
+tape. It shows a visible password being printed by conventional Brainfuck and
+then cleared from the VM's **runtime code-memory copy**.
 
 ## Requirements
 
 - Bash
 - GCC (`build-essential` on Ubuntu)
-- Coreutils (`sha256sum`, `cmp`, and `od`) and `grep`
-- Optional external baseline: the `bf` package
+- Coreutils (`sha256sum`, `cmp`, `od`, `wc`) and `grep`, `awk`
+- External conventional interpreter `bf` for the password-output check
 
-On Ubuntu, install the required compiler and utilities with:
+On Ubuntu, install the tools with:
 
 ```bash
 sudo apt update
-sudo apt install build-essential coreutils grep
+sudo apt install build-essential coreutils grep gawk bf
 ```
 
-## Run the complete demonstration
+The runner treats `bf` as optional so the other experiments remain usable
+without it. When it is missing, the external password test is explicitly
+reported as **not performed**.
+
+## Run the demonstrations
 
 From this directory:
 
 ```bash
+./run_demo.sh hello
+./run_demo.sh modify
+./run_demo.sh trace
+./run_demo.sh test
 ./run_demo.sh
 ```
 
-This compiles a fresh interpreter into a temporary directory, runs the
-experiments in order, and saves the verified runtime memory snapshots to
-`results/original.smbf` and `results/modified.smbf`. The temporary executable
-is removed when the command exits.
+- `hello` runs the existing conventional Hello World baseline.
+- `modify` runs the self-modifying password experiment and publishes verified
+  snapshots.
+- `trace` runs the same experiment and also saves
+  `results/trace_snapshot.smbf`.
+- `test` checks outputs, memory bytes, source preservation, repeatability, and
+  error handling.
+- `all` runs Hello World, the conventional password program, self-modification,
+  integrity checks, and the external Hello World comparison.
 
-Useful focused commands:
+The runner compiles the C interpreter into a temporary directory on every
+invocation. It never uses a stale checked-in executable.
 
-```bash
-./run_demo.sh hello   # conventional Brainfuck baseline
-./run_demo.sh modify  # self-modification, trace, and integrity check
-./run_demo.sh trace   # same trace with the legacy focused command
-./run_demo.sh test    # automated behavior and error-handling checks
-```
+## Stage 1 — conventional Brainfuck password
 
-The focused `trace` command also writes `results/trace_snapshot.smbf` for
-compatibility with the earlier runner.
+`programs/password.bf` visibly contains `PASSWORD123` in a comment. Conventional
+Brainfuck interpreters recognize only `><+-.,[]` as instructions and ignore
+the other comment characters, including the letters and digits in the
+password. The actual Brainfuck instructions construct the ASCII values,
+execute output instructions, and produce `PASSWORD123` followed by a newline.
 
-## What to expect
-
-### 1. Conventional Brainfuck
-
-`programs/hello_world.bf` runs and prints:
-
-```text
-Hello World!
-```
-
-The runner checks the actual output against the expected line before showing
-it. This is the conventional behavior baseline.
-
-### 2. Self-modifying execution
-
-The initial instruction sequence is `<+.`. The trace shows each step, the
-program counter (PC), the data pointer (PTR), and code-memory bytes:
-
-1. `<` moves PTR from data cell `0` to code address `-1`.
-2. `+` increments the byte at that address from `0x2E` (`.`) to `0x2F` (`/`).
-3. The next fetch sees `/`. It is not a Brainfuck instruction, so this VM treats
-   it as a no-op. No `.` instruction executes and the program produces no
-   output.
-
-Trailing CR/LF line endings in program files are excluded from the loaded code
-memory. This keeps the final instruction at address `-1` even when the source
-file ends with a newline.
-
-### 3. Runtime integrity verification
-
-The VM captures the initial code-memory snapshot after loading and the final
-snapshot after execution. For `<+.` the expected bytes are:
-
-```text
-Original:  3c 2b 2e
-Modified:  3c 2b 2f
-Changed:   logical address -1, 0x2E ('.') -> 0x2F ('/')
-```
-
-The runner hashes those captured snapshots with SHA-256, checks that the
-snapshots differ, and prints the current digests. Digests are calculated at
-runtime; no digest is hardcoded. A hash detects a difference only when compared
-against a trusted reference; it does not prevent modification.
-
-### 4. Conventional interpreter comparison
-
-The optional external baseline is **`bf`**, the fast Brainfuck interpreter
-distributed in Ubuntu's `universe` archive. The audited Ubuntu package was
-`20041219ubuntu7`; package versions can differ on other distributions. Install
-it on Ubuntu with:
+Run it directly with:
 
 ```bash
-sudo apt install bf
+bf programs/password.bf
 ```
 
-The package depends on `libc6` and `libslang2` (which apt resolves). When `bf`
-is on `PATH`, the runner executes the same `hello_world.bf` file and compares
-its output byte-for-byte with this VM. If it is unavailable, the runner says
-that the external run was **not performed** and presents the execution-model
-comparison only; it does not claim an external match.
+The runner captures this external interpreter's output and checks it byte for
+byte when `bf` is installed. It does not substitute a shell `printf` for the
+Brainfuck execution.
 
-The model difference is shared code/data memory in this SMBF-style VM versus
-conventional Brainfuck's instruction stream and separate data tape. Ordinary
-Brainfuck has no instruction to rewrite its own program.
+## Stage 2 — self-modifying runtime password memory
 
-## Testing and recovery
+`programs/self_modify.smbf` contains eleven `<` instructions, eleven `[-]`
+clear loops (with ten `>` moves between adjacent password bytes), and
+`PASSWORD123` as its final eleven source bytes before the trailing LF.
+The runner validates this exact layout and the C interpreter trims trailing
+CR/LF when loading the program.
 
-Run the automated checks with:
+The VM loads the source into negative logical memory addresses; the data
+pointer begins at address `0`. Therefore, the final eleven bytes occupy
+addresses `-11` through `-1`.
+
+1. The eleven `<` instructions move the data pointer from `0` to `-11`.
+2. Each `[-]` loop repeatedly subtracts one from its current byte until the
+   byte reaches zero.
+3. Ten `>` instructions move between the eleven password locations. The last
+   clear leaves the pointer at `-1`.
+4. The program counter subsequently reaches the now-zero password bytes; those
+   bytes are unknown no-op instructions in this VM.
+
+The runner executes with the VM's trace enabled. To keep terminal output
+readable, it displays trace records for pointer movement and each clear
+loop's entry and zero-valued exit; the complete trace is captured while the
+program runs.
+
+## Stage 3 — runtime snapshots and SHA-256
+
+Before execution, the interpreter captures the loaded code-memory region in
+`results/original.smbf`. After execution, it captures that same runtime region
+in `results/modified.smbf`. The runner reads both snapshots and verifies:
+
+- The original snapshot has the eleven ASCII password bytes at `-11` through
+  `-1`.
+- The modified snapshot has eleven `0x00` bytes at those addresses.
+- Exactly those eleven bytes changed; all other code-memory bytes are
+  unchanged.
+- SHA-256 digests calculated from the snapshots differ.
+
+Digest values are generated from each run's snapshots, not hardcoded. The
+original source file is also compared before and after execution to verify that
+it remains unchanged.
+
+## Important security limitation
+
+This experiment modifies only the VM's in-memory runtime copy. The original
+source file still contains `PASSWORD123`, and `results/original.smbf` preserves
+the initial memory state as evidence. This does **not** securely erase the
+source file, terminal history, or any other copy of the password.
+
+## Validation and recovery
+
+Run:
 
 ```bash
-./run_demo.sh test
 bash -n run_demo.sh
+./run_demo.sh hello
+./run_demo.sh modify
+./run_demo.sh test
+./run_demo.sh
 git diff --check
 ```
 
-The test command checks Hello World output, trace positions, original/final
-memory snapshots, the exact `.` → `/` byte change, absence of self-modifying
-program output, snapshot hashes, and clear errors for a missing program,
-unmatched bracket, invalid option value, missing option argument, and
-instruction limit.
+If `bf` is installed, also run `bf programs/password.bf` and verify the exact
+output `PASSWORD123` followed by a newline. Without `bf`, the runner prints
+that the external password test was not performed; install it with
+`sudo apt install bf` and retry that check.
 
-If compilation or a required command fails, install the missing dependency
-using the commands above and rerun `./run_demo.sh test`. If the external
-comparison is desired, install `bf` and rerun the complete demo. The demo
-rebuilds the interpreter and regenerates the result snapshots after successful
-verification; do not edit the generated snapshots by hand.
-
-## Connection to the presentation
-
-- **Conventional Brainfuck:** establishes the normal execution baseline.
-- **Self-modifying trace:** illustrates fetch/decode/execute and how dynamic
-  analysis reveals a runtime code change that a source-only view misses.
-- **Snapshot and SHA-256 comparison:** demonstrates integrity monitoring using
-  actual pre- and post-execution memory rather than the unchanged source file.
-- **External interpreter / model comparison:** separates conventional
-  Brainfuck behavior from the shared-memory extension being demonstrated.
-
-## Project layout
-
-- `src/smbf_viz.c` — interpreter, execution trace, and memory snapshots.
-- `programs/` — conventional and self-modifying examples.
-- `results/` — snapshots generated by a successful complete demo.
-- `run_demo.sh` — build, experiment, comparison, and test entry point.
+For missing compiler or utilities, install the required packages above and
+rerun `./run_demo.sh test`. A failing snapshot, changed source, wrong output,
+or nondeterministic repeat causes a clear nonzero failure rather than a
+success-shaped fallback.
